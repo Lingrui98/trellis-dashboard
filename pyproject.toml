@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trellis-dashboard"
+version = "0.1.0"
+description = "Read-only dashboard + progress emitter for trellis-managed task repos."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "glr" }]
+keywords = ["trellis", "dashboard", "task-tracker", "progress"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development",
+]
+# stdlib-only by design; do not add runtime deps.
+dependencies = []
+
+[project.scripts]
+trellis-dashboard = "trellis_dashboard.cli:main"
+trellis-progress = "trellis_dashboard.progress_cli:main"
+
+[project.urls]
+Homepage = "https://github.com/glr/trellis-dashboard"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trellis_dashboard"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "src/trellis_dashboard",
+  "README.md",
+  "LICENSE",
+  "pyproject.toml",
+  "docs",
+]

@@ -1,0 +1,1467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trellis Dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #161b22;
+    --panel-2: #1f2630;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --err: #f85149;
+    --planning: #6e7681;
+    --in-progress: #58a6ff;
+    --blocked: #f85149;
+    --done: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  code, kbd { font: 12px/1.4 "JetBrains Mono", "Menlo", monospace; }
+
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 10px 16px; background: var(--panel);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: 0.3px; }
+  header .meta { color: var(--text-dim); font-size: 12px; }
+  .conn { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .dot.bad { background: var(--err); }
+  .dot.warn { background: var(--warn); }
+
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; padding: 12px 16px; background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .kpi {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px 12px;
+  }
+  .kpi .label { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .value { font-size: 22px; font-weight: 600; margin-top: 2px; }
+  .kpi .sub { color: var(--text-dim); font-size: 11px; margin-top: 2px; }
+
+  main { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; padding: 14px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px;
+  }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--text-dim); margin: 0 0 10px 0; font-weight: 600; }
+
+  .kanban { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .col h3 { margin: 0 0 6px 0; font-size: 12px; color: var(--text-dim); font-weight: 600; }
+  .col .count { color: var(--text); font-weight: 700; }
+
+  .card, .tnode {
+    border: 1px solid var(--border); background: var(--panel-2);
+    border-radius: 6px; padding: 8px 10px; margin-bottom: 6px;
+  }
+  .card.current, .tnode.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card .title, .tnode .title {
+    font-weight: 600; font-size: 13px; word-break: break-all;
+  }
+  .card .meta, .tnode .meta { color: var(--text-dim); font-size: 11px; margin-top: 2px; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 10px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;
+    background: var(--planning); color: #fff; }
+  .badge.in_progress { background: var(--in-progress); }
+  .badge.blocked { background: var(--blocked); }
+  .badge.done, .badge.completed { background: var(--done); }
+  .pri { font-size: 10px; color: var(--text-dim); border: 1px solid var(--border); padding: 0 4px; border-radius: 3px; }
+  .branch { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--text-dim); }
+
+  .phase-bar {
+    display: flex; align-items: center; gap: 6px; margin-top: 6px;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .bar { flex: 0 0 84px; height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--in-progress); }
+  .phase-bar .next { color: var(--text-dim); font-family: "JetBrains Mono", monospace; font-size: 11px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .step {
+    margin-top: 6px; padding: 5px 8px; border-radius: 4px;
+    background: rgba(88,166,255,0.08); border-left: 2px solid var(--accent);
+    font-size: 11px; color: var(--text);
+  }
+  .step.done { background: rgba(63,185,80,0.08); border-left-color: var(--done); }
+  .step.blocked, .step.error { background: rgba(248,81,73,0.08); border-left-color: var(--err); }
+  .step .age { color: var(--text-dim); margin-left: 6px; }
+
+  .tnode .children { margin-top: 6px; padding-left: 12px; border-left: 1px dashed var(--border); }
+  .tnode .children .tnode { margin-top: 6px; margin-bottom: 0; }
+
+  .timeline { max-height: 360px; overflow-y: auto; }
+  .ev { display: grid; grid-template-columns: 56px 1fr; gap: 8px;
+    padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+  .ev:last-child { border-bottom: none; }
+  .ev .age { color: var(--text-dim); font-family: "JetBrains Mono", monospace; font-size: 11px; text-align: right; }
+  .ev .what { color: var(--text); }
+  .ev .what .task { color: var(--accent); font-family: "JetBrains Mono", monospace; font-size: 11px; }
+  .ev .what .detail { color: var(--text-dim); margin-left: 6px; }
+
+  .empty { color: var(--text-dim); font-style: italic; font-size: 12px; padding: 6px 0; }
+
+  /* ---- Filter bar ---- */
+  .filterbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .filterbar input[type="search"], .filterbar select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 4px 8px; border-radius: 4px; font: inherit; min-width: 100px;
+  }
+  .filterbar input[type="search"] { min-width: 220px; }
+  .filterbar input[type="search"]:focus, .filterbar select:focus {
+    outline: none; border-color: var(--accent);
+  }
+  .filterbar label { color: var(--text-dim); display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .filterbar label input { margin: 0; }
+  .filterbar .count { color: var(--text-dim); margin-left: auto; }
+  .filterbar .count strong { color: var(--text); }
+  .filterbar button.reset {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text-dim);
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font: inherit;
+  }
+  .filterbar button.reset:hover { color: var(--text); border-color: var(--text-dim); }
+
+  /* ---- Stagnation alert ---- */
+  .card.stagnant, .tnode.stagnant > .title { border-color: var(--warn) !important; }
+  .card.stagnant { box-shadow: 0 0 0 1px var(--warn) inset; }
+  .stag-chip {
+    display: inline-block; background: rgba(210,153,34,0.15); color: var(--warn);
+    border: 1px solid var(--warn); padding: 0 6px; border-radius: 10px;
+    font-size: 10px; font-weight: 600; margin-left: 4px;
+  }
+
+  /* ---- Mermaid section ---- */
+  .mermaid-toolbar {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+    font-size: 12px; color: var(--text-dim);
+  }
+  .mermaid-toolbar button {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text-dim);
+    padding: 3px 8px; border-radius: 4px; cursor: pointer; font: inherit;
+    min-width: 28px;
+  }
+  .mermaid-toolbar button:hover { color: var(--text); border-color: var(--text-dim); }
+  .mermaid-toolbar .sep { color: var(--border); margin: 0 4px; }
+  .mermaid-toolbar .hint { color: var(--text-dim); font-size: 11px; margin-left: auto; }
+
+  .mermaid-wrap {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    overflow: hidden; height: 520px; position: relative;
+  }
+  .mermaid-wrap svg {
+    width: 100%; height: 100%; display: block;
+    cursor: grab; touch-action: none;
+  }
+  .mermaid-wrap svg.panning { cursor: grabbing; }
+  .mermaid-wrap.expanded {
+    position: fixed; inset: 24px; height: auto; z-index: 90;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.7);
+  }
+  .mermaid-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; z-index: 89;
+  }
+  .mermaid-backdrop.open { display: block; }
+
+  .mermaid-wrap g.node { cursor: pointer; }
+  .mermaid-wrap g.node:hover rect, .mermaid-wrap g.node:hover circle,
+  .mermaid-wrap g.node:hover polygon, .mermaid-wrap g.node:hover ellipse {
+    stroke: var(--accent) !important; stroke-width: 2.5px !important;
+  }
+  /* Auto-wrap labels and bump font size for legibility */
+  .mermaid-wrap .nodeLabel, .mermaid-wrap g.node text,
+  .mermaid-wrap g.node foreignObject div, .mermaid-wrap g.node .label {
+    font-size: 13px !important; line-height: 1.25 !important;
+    font-family: "JetBrains Mono", "Menlo", monospace !important;
+    white-space: normal !important; word-break: break-word !important;
+  }
+  .mermaid-wrap g.node foreignObject { overflow: visible; }
+
+  .mermaid-status { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+  .mermaid-legend { font-size: 11px; color: var(--text-dim); margin-top: 6px;
+    display: flex; gap: 12px; flex-wrap: wrap; }
+  .mermaid-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+    margin-right: 4px; vertical-align: middle; border: 1px solid var(--border); }
+
+  .card, .tnode > .title { cursor: pointer; }
+  .card:hover, .tnode:hover > .title { background: rgba(88,166,255,0.06); }
+  .tnode:hover > .title { border-radius: 4px; padding: 1px 3px; margin: -1px -3px; }
+
+  /* ---- Detail modal ---- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 5vh 4vw; z-index: 100; overflow-y: auto;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    width: 100%; max-width: 980px; min-height: 200px; box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal header.mhead {
+    position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 12px 16px; display: flex; align-items: center; gap: 12px; z-index: 1;
+  }
+  .modal header.mhead .ttl { font-size: 14px; font-weight: 600; word-break: break-all; flex: 1; }
+  .modal header.mhead .ttl .dir { color: var(--text-dim); font-size: 11px; font-family: "JetBrains Mono", monospace; margin-top: 2px; }
+  .modal .close-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text-dim);
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  .modal .close-btn:hover { color: var(--text); border-color: var(--text-dim); }
+
+  .modal .mbody { padding: 14px 18px; overflow-y: auto; max-height: 80vh; }
+  .modal .mbody .mblock { margin-bottom: 18px; }
+  .modal .mbody .mblock h3 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--text-dim); margin: 0 0 8px 0; font-weight: 600;
+    padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .modal .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; font-size: 12px; }
+  .modal .kv dt { color: var(--text-dim); }
+  .modal .kv dd { margin: 0; word-break: break-all; }
+  .modal .kv a { color: var(--accent); }
+  .modal .pill { display: inline-block; padding: 1px 8px; border-radius: 10px;
+    background: var(--panel-2); border: 1px solid var(--border); font-size: 11px;
+    color: var(--text); margin: 2px 4px 2px 0; cursor: pointer; }
+  .modal .pill:hover { border-color: var(--accent); color: var(--accent); }
+
+  .events-list { max-height: 360px; overflow-y: auto; }
+  .events-list .ev2 { padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12px;
+    display: grid; grid-template-columns: 152px 1fr; gap: 10px; align-items: baseline; }
+  .events-list .ev2:last-child { border-bottom: none; }
+  .events-list .ev2 .ts { color: var(--text-dim); font-family: "JetBrains Mono", monospace; font-size: 11px; }
+  .events-list .ev2.latest { background: rgba(88,166,255,0.05); margin: 0 -8px; padding: 7px 8px; border-radius: 4px; border-left: 2px solid var(--accent); }
+
+  /* Hero strip: latest progress at top of detail modal */
+  .hero {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px 14px; margin-bottom: 14px;
+  }
+  .hero.has-prog { border-left: 3px solid var(--accent); }
+  .hero .now { font-size: 13px; color: var(--text); }
+  .hero .now code { font-size: 12px; }
+  .hero .when { color: var(--text-dim); font-size: 11px; margin-top: 2px; font-family: "JetBrains Mono", monospace; }
+  .hero .chips { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .hero .chip {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1px 8px; font-size: 11px; color: var(--text-dim); white-space: nowrap;
+  }
+  .hero .chip strong { color: var(--text); font-weight: 600; }
+  .hero .chip.clickable { cursor: pointer; }
+  .hero .chip.clickable:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Accordion */
+  details.acc {
+    border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px;
+    background: var(--panel-2);
+  }
+  details.acc[open] { background: var(--panel); }
+  details.acc > summary {
+    cursor: pointer; padding: 8px 12px; user-select: none;
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--text-dim); font-weight: 600; list-style: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  details.acc > summary::-webkit-details-marker { display: none; }
+  details.acc > summary::before {
+    content: "▸"; color: var(--text-dim); font-size: 10px; transition: transform 0.15s;
+  }
+  details.acc[open] > summary::before { transform: rotate(90deg); }
+  details.acc > summary:hover { color: var(--text); }
+  details.acc > summary .count { color: var(--text-dim); font-weight: normal;
+    text-transform: none; letter-spacing: 0; font-size: 11px; }
+  details.acc > .acc-body { padding: 4px 14px 14px 14px; }
+
+  /* Markdown rendering */
+  .md { color: var(--text); font-size: 13px; line-height: 1.55; }
+  .md h1, .md h2, .md h3, .md h4 { color: var(--text); margin: 16px 0 8px 0; font-weight: 600; }
+  .md h1 { font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .md h2 { font-size: 16px; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+  .md h3 { font-size: 14px; }
+  .md h4 { font-size: 13px; color: var(--text-dim); }
+  .md p { margin: 8px 0; }
+  .md ul, .md ol { padding-left: 22px; margin: 6px 0; }
+  .md li { margin: 2px 0; }
+  .md code { background: rgba(110,118,129,0.25); padding: 1px 5px; border-radius: 3px;
+    font: 12px "JetBrains Mono", monospace; }
+  .md pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px 12px; overflow-x: auto; font: 12px/1.5 "JetBrains Mono", monospace; }
+  .md pre code { background: transparent; padding: 0; }
+  .md blockquote { border-left: 3px solid var(--accent); padding: 2px 12px;
+    margin: 8px 0; color: var(--text-dim); background: rgba(88,166,255,0.04); }
+  .md a { color: var(--accent); }
+  .md table { border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+  .md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+  .md th { background: var(--panel-2); }
+  .md hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .md input[type="checkbox"] { margin-right: 4px; }
+
+  .files-list { font: 12px/1.6 "JetBrains Mono", monospace; }
+  .files-list .f { display: flex; gap: 10px; }
+  .files-list .f .sz { color: var(--text-dim); margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trellis Dashboard</h1>
+  <span class="meta" id="header-meta">loading…</span>
+  <span class="conn"><span class="dot" id="conn-dot"></span><span id="conn-text">connecting</span></span>
+</header>
+
+<div class="kpi-row" id="kpi-row"></div>
+
+<div class="filterbar" id="filterbar">
+  <input type="search" id="f-q" placeholder="search title / dir / branch / id…">
+  <select id="f-status"><option value="">all status</option></select>
+  <select id="f-pri"><option value="">all priority</option></select>
+  <select id="f-assignee"><option value="">all assignees</option></select>
+  <label><input type="checkbox" id="f-stagnant"> stagnated only</label>
+  <label><input type="checkbox" id="f-archive"> include archive</label>
+  <label>stale&gt;<input type="number" id="f-stale-days" min="1" max="60" value="3" style="width:42px"> d</label>
+  <span class="count" id="f-count">—</span>
+  <button class="reset" id="f-reset">reset</button>
+</div>
+
+<main>
+  <section>
+    <h2>Kanban — by status</h2>
+    <div class="kanban" id="kanban"></div>
+  </section>
+
+  <section>
+    <h2>Tree — parent → children</h2>
+    <div id="tree"></div>
+  </section>
+
+  <section style="grid-column: 1 / -1;">
+    <h2>Dependency graph
+      <span style="text-transform:none;letter-spacing:0;font-weight:normal;color:var(--text-dim);font-size:11px">
+        — parent→child (solid), relatedFiles cross-ref (dashed); click any node for details
+      </span>
+    </h2>
+    <div class="mermaid-toolbar">
+      <button id="mz-out" title="Zoom out (wheel down)">−</button>
+      <button id="mz-in"  title="Zoom in (wheel up)">+</button>
+      <button id="mz-fit" title="Fit / reset (double-click background)">⌖ fit</button>
+      <span class="sep">|</span>
+      <label title="Layout direction">dir
+        <select id="mz-dir" style="background:var(--panel-2);border:1px solid var(--border);color:var(--text);padding:2px 4px;border-radius:3px;font:inherit;margin-left:4px">
+          <option value="LR">LR — left→right</option>
+          <option value="TD">TD — top→down</option>
+          <option value="RL">RL — right→left</option>
+          <option value="BT">BT — bottom→up</option>
+        </select>
+      </label>
+      <label title="Group nodes into subgraph boxes by attribute">group
+        <select id="mz-group" style="background:var(--panel-2);border:1px solid var(--border);color:var(--text);padding:2px 4px;border-radius:3px;font:inherit;margin-left:4px">
+          <option value="none">none — flat</option>
+          <option value="status">by status</option>
+          <option value="priority">by priority</option>
+          <option value="assignee">by assignee</option>
+          <option value="dev_type">by dev_type</option>
+          <option value="archive">by active/archive</option>
+        </select>
+      </label>
+      <label title="Hide tasks with no parent/children/related"><input type="checkbox" id="mz-hide-iso"> hide isolated</label>
+      <span class="sep">|</span>
+      <button id="mz-expand" title="Expand to fullscreen (Esc to exit)">⛶ expand</button>
+      <span id="mz-zoom" style="margin-left:8px;font-family:'JetBrains Mono',monospace">100%</span>
+      <span class="hint" id="mermaid-status"></span>
+    </div>
+    <div class="mermaid-backdrop" id="mermaid-backdrop"></div>
+    <div class="mermaid-wrap" id="mermaid-wrap"></div>
+    <div class="mermaid-legend">
+      <span><span class="sw" style="background:#1f2630"></span>planning</span>
+      <span><span class="sw" style="background:#0d2d52"></span>in_progress</span>
+      <span><span class="sw" style="background:#3d0d0d"></span>blocked</span>
+      <span><span class="sw" style="background:#0d3d1f"></span>done</span>
+      <span><span class="sw" style="background:#1f2630;border-color:var(--warn)"></span>stagnant</span>
+      <span>──▶ parent→child</span>
+      <span>┄┄▶ related</span>
+    </div>
+  </section>
+
+  <section style="grid-column: 1 / -1;">
+    <h2>Recent activity (sub-step events)</h2>
+    <div class="timeline" id="timeline"></div>
+  </section>
+</main>
+
+<div class="modal-backdrop" id="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true">
+    <header class="mhead">
+      <div class="ttl">
+        <div id="m-title">Loading…</div>
+        <div class="dir" id="m-dir"></div>
+      </div>
+      <button class="close-btn" id="m-close" title="Close (Esc)">close</button>
+    </header>
+    <div class="mbody" id="m-body"></div>
+  </div>
+</div>
+
+<!-- marked.js for prd.md rendering; mermaid for dependency graph.
+     Both load from jsDelivr; silent fallback if blocked / offline. -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"
+        onerror="window.__markedFailed = true"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"
+        onerror="window.__mermaidFailed = true"></script>
+<script>
+const POLL_MS = 2500;
+const STATUS_ORDER = ["in_progress", "blocked", "planning", "completed", "done"];
+
+// Mutable filter state. Initialized from URL on load; written back on change.
+const filters = {
+  q: "",          // free-text search across title/dir/branch/id
+  status: "",
+  pri: "",
+  assignee: "",
+  stagnantOnly: false,
+  archive: false,
+  staleDays: 3,
+};
+
+// Mermaid layout options (also URL-persisted).
+const mermaidOpts = {
+  direction: "LR",   // LR is much better than TD for many roots — less horizontal sprawl
+  hideIsolated: false,
+  group: "status",   // none|status|priority|assignee|dev_type|archive — defaults to status for clarity
+};
+
+let _lastState = null;  // last fetched state, kept for re-render on filter change
+
+function loadFiltersFromUrl() {
+  const p = new URLSearchParams(location.search);
+  if (p.has("q")) filters.q = p.get("q") || "";
+  if (p.has("status")) filters.status = p.get("status") || "";
+  if (p.has("pri")) filters.pri = p.get("pri") || "";
+  if (p.has("assignee")) filters.assignee = p.get("assignee") || "";
+  if (p.has("stagnant")) filters.stagnantOnly = p.get("stagnant") === "1";
+  if (p.has("archive")) filters.archive = p.get("archive") === "1";
+  if (p.has("stale")) {
+    const n = parseInt(p.get("stale"), 10);
+    if (!isNaN(n) && n > 0) filters.staleDays = n;
+  }
+  if (p.has("graphDir")) {
+    const d = p.get("graphDir");
+    if (["TD", "LR", "RL", "BT"].includes(d)) mermaidOpts.direction = d;
+  }
+  if (p.has("hideIso")) mermaidOpts.hideIsolated = p.get("hideIso") === "1";
+  if (p.has("graphGroup")) {
+    const g = p.get("graphGroup");
+    if (["none","status","priority","assignee","dev_type","archive"].includes(g)) mermaidOpts.group = g;
+  }
+}
+
+function writeFiltersToUrl() {
+  const p = new URLSearchParams();
+  if (filters.q) p.set("q", filters.q);
+  if (filters.status) p.set("status", filters.status);
+  if (filters.pri) p.set("pri", filters.pri);
+  if (filters.assignee) p.set("assignee", filters.assignee);
+  if (filters.stagnantOnly) p.set("stagnant", "1");
+  if (filters.archive) p.set("archive", "1");
+  if (filters.staleDays !== 3) p.set("stale", String(filters.staleDays));
+  if (mermaidOpts.direction !== "LR") p.set("graphDir", mermaidOpts.direction);
+  if (mermaidOpts.hideIsolated) p.set("hideIso", "1");
+  if (mermaidOpts.group !== "status") p.set("graphGroup", mermaidOpts.group);
+  const q = p.toString();
+  const newUrl = location.pathname + (q ? "?" + q : "") + location.hash;
+  history.replaceState(null, "", newUrl);
+}
+
+function daysStale(node, now) {
+  if (!node.last_activity_ts) return null;
+  const t = Date.parse(node.last_activity_ts);
+  if (isNaN(t)) return null;
+  return (now - t) / 86400000;
+}
+
+function isStagnant(node, now) {
+  // Only flag actively-claimed tasks; planning sitting idle is fine.
+  if (node.status !== "in_progress") return false;
+  const days = daysStale(node, now);
+  return days != null && days > filters.staleDays;
+}
+
+function passesFilter(node, now) {
+  if (!filters.archive && node.is_archived) return false;
+  if (filters.status && node.status !== filters.status) return false;
+  if (filters.pri && node.priority !== filters.pri) return false;
+  if (filters.assignee && node.assignee !== filters.assignee) return false;
+  if (filters.stagnantOnly && !isStagnant(node, now)) return false;
+  if (filters.q) {
+    const q = filters.q.toLowerCase();
+    const hay = [node.id, node.dir, node.title, node.branch, node.base_branch,
+                 node.assignee, node.priority].filter(Boolean).join(" ").toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function humanAge(iso, now) {
+  if (!iso) return "—";
+  const t = Date.parse(iso);
+  if (isNaN(t)) return "—";
+  const delta = Math.max(0, (now - t) / 1000);
+  if (delta < 60) return Math.floor(delta) + "s";
+  if (delta < 3600) return Math.floor(delta / 60) + "m";
+  if (delta < 86400) return Math.floor(delta / 3600) + "h";
+  return Math.floor(delta / 86400) + "d";
+}
+
+function esc(s) {
+  if (s == null) return "";
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function phaseBar(node) {
+  const cur = node.current_phase || 0;
+  const total = cur + (node.next_action || []).length;
+  const pct = total > 0 ? Math.round(cur / total * 100) : 0;
+  const next = (node.next_action || []).map(a => esc(a.action)).join(" → ") || "(no actions left)";
+  return `<div class="phase-bar">
+    <span><code>${cur}/${total}</code></span>
+    <span class="bar"><span class="fill" style="width:${pct}%"></span></span>
+    <span class="next" title="${esc(next)}">${next}</span>
+  </div>`;
+}
+
+function stepBlock(node) {
+  const p = node.progress_last;
+  if (!p) return "";
+  const bits = [];
+  if (p.phase) bits.push(`<code>${esc(p.phase)}</code>`);
+  if (p.step) bits.push(esc(p.step));
+  if (typeof p.pct === "number") bits.push(`${Math.round(p.pct)}%`);
+  const cls = p.status === "done" ? "done"
+            : p.status === "blocked" ? "blocked"
+            : p.status === "error" ? "error" : "";
+  const age = humanAge(p.ts, window._now);
+  return `<div class="step ${cls}">📍 ${bits.join(" · ")} <span class="age">${age} ago</span></div>`;
+}
+
+function metaLine(node, stagnant) {
+  const bits = [];
+  bits.push(`<span class="badge ${esc(node.status)}">${esc(node.status)}</span>`);
+  if (node.priority) bits.push(`<span class="pri">${esc(node.priority)}</span>`);
+  if (node.assignee) bits.push(`@${esc(node.assignee)}`);
+  const br = node.branch || (node.base_branch ? "base=" + node.base_branch : null);
+  if (br) bits.push(`<span class="branch">${esc(br)}</span>`);
+  if (stagnant != null) {
+    const d = Math.floor(stagnant);
+    bits.push(`<span class="stag-chip" title="No progress event for ${d} days">⚠ stagnant ${d}d</span>`);
+  }
+  return `<div class="meta">${bits.join(" · ")}</div>`;
+}
+
+function cardHtml(node, currentId, now) {
+  const stale = isStagnant(node, now) ? daysStale(node, now) : null;
+  const cls = ["card",
+               node.id === currentId ? "current" : "",
+               stale != null ? "stagnant" : ""].filter(Boolean).join(" ");
+  const star = node.id === currentId ? "★ " : "";
+  return `<div class="${cls}" data-task-id="${esc(node.id)}" title="Click for details">
+    <div class="title">${star}${esc(node.dir)}</div>
+    ${metaLine(node, stale)}
+    ${phaseBar(node)}
+    ${stepBlock(node)}
+  </div>`;
+}
+
+function treeNodeHtml(node, tasks, currentId, now, filteredIds) {
+  const stale = isStagnant(node, now) ? daysStale(node, now) : null;
+  const cls = ["tnode",
+               node.id === currentId ? "current" : "",
+               stale != null ? "stagnant" : ""].filter(Boolean).join(" ");
+  const star = node.id === currentId ? "★ " : "";
+  const children = (node.children || [])
+    .map(cid => tasks[cid])
+    .filter(Boolean)
+    .filter(c => !filteredIds || filteredIds.has(c.id));
+  const childHtml = children.length
+    ? `<div class="children">${children.map(c => treeNodeHtml(c, tasks, currentId, now, filteredIds)).join("")}</div>`
+    : "";
+  return `<div class="${cls}" data-task-id="${esc(node.id)}">
+    <div class="title" title="Click for details">${star}${esc(node.dir)}</div>
+    ${metaLine(node, stale)}
+    ${phaseBar(node)}
+    ${stepBlock(node)}
+    ${childHtml}
+  </div>`;
+}
+
+function populateFilterOptions(state) {
+  const tasksAll = Object.values(state.tasks);
+  const fill = (id, key, current) => {
+    const el = document.getElementById(id);
+    const seen = new Set();
+    tasksAll.forEach(t => { if (t[key]) seen.add(t[key]); });
+    const labels = [...seen].sort();
+    const allLabel = el.options[0].textContent;
+    el.innerHTML = `<option value="">${esc(allLabel)}</option>` +
+      labels.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    if (current && (seen.has(current) || current === "")) el.value = current;
+  };
+  fill("f-status", "status", filters.status);
+  fill("f-pri", "priority", filters.pri);
+  fill("f-assignee", "assignee", filters.assignee);
+}
+
+function render(state) {
+  _lastState = state;
+  window._now = Date.now();
+  const now = window._now;
+
+  populateFilterOptions(state);
+
+  // Compute filter result
+  const filteredIds = new Set();
+  let stagnatedCount = 0;
+  Object.values(state.tasks).forEach(t => {
+    if (passesFilter(t, now)) filteredIds.add(t.id);
+    if (isStagnant(t, now)) stagnatedCount++;
+  });
+
+  const totalConsidered = Object.values(state.tasks)
+    .filter(t => filters.archive || !t.is_archived).length;
+  document.getElementById("f-count").innerHTML =
+    `<strong>${filteredIds.size}</strong> shown / ${totalConsidered} total`;
+
+  // Header
+  const cur = state.current_task && state.tasks[state.current_task];
+  document.getElementById("header-meta").innerHTML =
+    `${esc(state.developer || "—")} · ${state.kpis.active_total} active · current: ` +
+    (cur ? `<code>${esc(cur.dir)}</code>` : "<em>none</em>");
+
+  // KPIs
+  const kpiRow = document.getElementById("kpi-row");
+  const kpis = [
+    { label: "Active", value: state.kpis.active_total },
+    ...Object.entries(state.kpis.by_status).sort((a,b)=>b[1]-a[1]).map(([k,v]) => ({label: k, value: v})),
+    { label: "Active 24h", value: state.kpis.recently_active_24h },
+    { label: "Stagnant", value: stagnatedCount },
+  ];
+  if (state.kpis.archived_total) kpis.push({ label: "Archived", value: state.kpis.archived_total });
+  kpiRow.innerHTML = kpis.map(k =>
+    `<div class="kpi"><div class="label">${esc(k.label)}</div><div class="value">${k.value}</div></div>`
+  ).join("");
+
+  // Kanban (filtered)
+  const kanban = document.getElementById("kanban");
+  const byStatus = {};
+  Object.values(state.tasks).forEach(t => {
+    if (!filteredIds.has(t.id)) return;
+    (byStatus[t.status] = byStatus[t.status] || []).push(t);
+  });
+  const order = [...STATUS_ORDER.filter(s => byStatus[s]),
+                 ...Object.keys(byStatus).filter(s => !STATUS_ORDER.includes(s))];
+  kanban.innerHTML = order.map(status => {
+    const items = byStatus[status].sort((a,b) => a.dir.localeCompare(b.dir));
+    return `<div class="col">
+      <h3>${esc(status)} <span class="count">(${items.length})</span></h3>
+      ${items.map(t => cardHtml(t, state.current_task, now)).join("")}
+    </div>`;
+  }).join("") || `<div class="empty">no tasks match filters</div>`;
+
+  // Tree (only show filtered branches; promote orphans whose parent was filtered out)
+  const tree = document.getElementById("tree");
+  const treeRoots = [];
+  filteredIds.forEach(tid => {
+    const t = state.tasks[tid];
+    if (!t.parent || !filteredIds.has(t.parent)) treeRoots.push(t);
+  });
+  treeRoots.sort((a, b) => a.dir.localeCompare(b.dir));
+  tree.innerHTML = treeRoots.length
+    ? treeRoots.map(r => treeNodeHtml(r, state.tasks, state.current_task, now, filteredIds)).join("")
+    : `<div class="empty">no tasks match filters</div>`;
+
+  // Mermaid graph (filtered)
+  renderMermaid(state, filteredIds);
+
+  // Timeline (filtered)
+  const timeline = document.getElementById("timeline");
+  const evs = [];
+  Object.values(state.tasks).forEach(t => {
+    if (!filteredIds.has(t.id)) return;
+    if (t.progress_last) evs.push({ task: t, ev: t.progress_last });
+  });
+  evs.sort((a,b) => (b.ev.ts || "").localeCompare(a.ev.ts || ""));
+  timeline.innerHTML = evs.length
+    ? evs.slice(0, 30).map(({task, ev}) => {
+        const bits = [];
+        if (ev.phase) bits.push(`<code>${esc(ev.phase)}</code>`);
+        if (ev.step) bits.push(esc(ev.step));
+        if (typeof ev.pct === "number") bits.push(Math.round(ev.pct) + "%");
+        return `<div class="ev">
+          <div class="age">${humanAge(ev.ts, now)} ago</div>
+          <div class="what"><span class="task" data-task-id="${esc(task.id)}" style="cursor:pointer">${esc(task.dir)}</span><span class="detail">${bits.join(" · ")}</span></div>
+        </div>`;
+      }).join("")
+    : `<div class="empty">no progress events for current filter</div>`;
+}
+
+// ---- Mermaid dependency graph ----
+let _mermaidInited = false;
+let _mermaidRenderToken = 0;
+
+function ensureMermaidInit() {
+  if (_mermaidInited || !window.mermaid || window.__mermaidFailed) return;
+  try {
+    window.mermaid.initialize({
+      startOnLoad: false,
+      theme: "dark",
+      securityLevel: "loose",
+      flowchart: { useMaxWidth: false, htmlLabels: true, nodeSpacing: 30, rankSpacing: 50 },
+    });
+    _mermaidInited = true;
+  } catch (e) { /* ignore */ }
+}
+
+// Wrap a long task name at - / _ boundaries (or hard-break at maxLine if
+// no separator found). Returns the label with <br/> between lines —
+// requires htmlLabels: true in mermaid config.
+function wrapLabel(s, maxLine = 22) {
+  if (!s || s.length <= maxLine) return s;
+  // tokenize keeping separators
+  const parts = s.split(/([-_])/);
+  const lines = [];
+  let cur = "";
+  for (const part of parts) {
+    if (cur.length + part.length > maxLine && cur) {
+      lines.push(cur);
+      cur = part;
+    } else {
+      cur += part;
+    }
+  }
+  if (cur) lines.push(cur);
+  // hard-break any line that's still too long (no separator inside)
+  const out = [];
+  for (const ln of lines) {
+    if (ln.length <= maxLine + 6) { out.push(ln); continue; }
+    for (let i = 0; i < ln.length; i += maxLine) out.push(ln.slice(i, i + maxLine));
+  }
+  return out.join("<br/>");
+}
+
+// ---- Pan / zoom for the mermaid SVG ----
+const _panState = { svg: null, isPanning: false, startX: 0, startY: 0, startVB: null,
+                    initialVB: null };
+
+function _setViewBox(svg, x, y, w, h) {
+  svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+  updateZoomReadout();
+}
+
+function updateZoomReadout() {
+  const svg = _panState.svg;
+  const el = document.getElementById("mz-zoom");
+  if (!svg || !_panState.initialVB || !el) return;
+  const vb = svg.viewBox.baseVal;
+  const pct = Math.round(100 * _panState.initialVB.width / vb.width);
+  el.textContent = pct + "%";
+}
+
+function attachPanZoom(svg) {
+  if (!svg) return;
+  // Ensure viewBox exists. Mermaid usually sets it, but be defensive.
+  let vb = svg.viewBox && svg.viewBox.baseVal;
+  if (!vb || (vb.width === 0 && vb.height === 0)) {
+    let bbox;
+    try { bbox = svg.getBBox(); } catch (e) { bbox = { x: 0, y: 0, width: 800, height: 600 }; }
+    svg.setAttribute("viewBox", `${bbox.x} ${bbox.y} ${Math.max(bbox.width, 100)} ${Math.max(bbox.height, 100)}`);
+    vb = svg.viewBox.baseVal;
+  }
+  // mermaid sometimes sets max-width on the svg; remove for free pan/zoom.
+  svg.style.maxWidth = "none";
+  svg.style.width = "100%";
+  svg.style.height = "100%";
+  svg.removeAttribute("width");
+  svg.removeAttribute("height");
+
+  _panState.svg = svg;
+  _panState.initialVB = { x: vb.x, y: vb.y, width: vb.width, height: vb.height };
+  updateZoomReadout();
+
+  let suppressNextClick = false;
+
+  svg.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    // Don't intercept clicks that start on a node — let the node click handler win.
+    if (e.target.closest("g.node")) return;
+    _panState.isPanning = true;
+    _panState.startX = e.clientX;
+    _panState.startY = e.clientY;
+    const cvb = svg.viewBox.baseVal;
+    _panState.startVB = { x: cvb.x, y: cvb.y, width: cvb.width, height: cvb.height };
+    svg.classList.add("panning");
+    e.preventDefault();
+  });
+
+  const onMove = (e) => {
+    if (!_panState.isPanning || _panState.svg !== svg) return;
+    const rect = svg.getBoundingClientRect();
+    const dx = (e.clientX - _panState.startX) * _panState.startVB.width / rect.width;
+    const dy = (e.clientY - _panState.startY) * _panState.startVB.height / rect.height;
+    if (Math.abs(e.clientX - _panState.startX) > 3 || Math.abs(e.clientY - _panState.startY) > 3) {
+      suppressNextClick = true;
+    }
+    _setViewBox(svg, _panState.startVB.x - dx, _panState.startVB.y - dy,
+                _panState.startVB.width, _panState.startVB.height);
+  };
+  const onUp = () => {
+    if (_panState.isPanning) {
+      _panState.isPanning = false;
+      svg.classList.remove("panning");
+    }
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+  // Stash for cleanup on next render
+  svg.__panCleanup = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+  };
+
+  // Suppress synthetic click after a real drag (>3px) so we don't accidentally
+  // open a node detail.
+  svg.addEventListener("click", (e) => {
+    if (suppressNextClick) { suppressNextClick = false; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
+  // Wheel zoom around cursor.
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const cvb = svg.viewBox.baseVal;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    const sx = cvb.x + px * cvb.width;
+    const sy = cvb.y + py * cvb.height;
+    const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    const newW = cvb.width * factor;
+    const newH = cvb.height * factor;
+    _setViewBox(svg, sx - px * newW, sy - py * newH, newW, newH);
+  }, { passive: false });
+
+  // Double-click background = fit/reset.
+  svg.addEventListener("dblclick", (e) => {
+    if (e.target.closest("g.node")) return;
+    const i = _panState.initialVB;
+    _setViewBox(svg, i.x, i.y, i.width, i.height);
+  });
+}
+
+function zoomBy(factor) {
+  const svg = _panState.svg;
+  if (!svg) return;
+  const cvb = svg.viewBox.baseVal;
+  const cx = cvb.x + cvb.width / 2;
+  const cy = cvb.y + cvb.height / 2;
+  const newW = cvb.width * factor;
+  const newH = cvb.height * factor;
+  _setViewBox(svg, cx - newW / 2, cy - newH / 2, newW, newH);
+}
+
+function zoomReset() {
+  const svg = _panState.svg;
+  if (!svg || !_panState.initialVB) return;
+  const i = _panState.initialVB;
+  _setViewBox(svg, i.x, i.y, i.width, i.height);
+}
+
+function toggleExpand(force) {
+  const wrap = document.getElementById("mermaid-wrap");
+  const backdrop = document.getElementById("mermaid-backdrop");
+  const expanded = force == null ? !wrap.classList.contains("expanded") : force;
+  wrap.classList.toggle("expanded", expanded);
+  backdrop.classList.toggle("open", expanded);
+  document.getElementById("mz-expand").textContent = expanded ? "⛶ collapse" : "⛶ expand";
+  // After layout change, refit so we don't end up zoomed weird
+  if (expanded) setTimeout(zoomReset, 50);
+}
+
+function bindMermaidToolbar() {
+  document.getElementById("mz-in").addEventListener("click", () => zoomBy(1 / 1.25));
+  document.getElementById("mz-out").addEventListener("click", () => zoomBy(1.25));
+  document.getElementById("mz-fit").addEventListener("click", zoomReset);
+  document.getElementById("mz-expand").addEventListener("click", () => toggleExpand());
+  document.getElementById("mermaid-backdrop").addEventListener("click", () => toggleExpand(false));
+
+  // Hydrate UI from state, then bind changes.
+  const dirSel = document.getElementById("mz-dir");
+  const hideIso = document.getElementById("mz-hide-iso");
+  const groupSel = document.getElementById("mz-group");
+  dirSel.value = mermaidOpts.direction;
+  hideIso.checked = mermaidOpts.hideIsolated;
+  groupSel.value = mermaidOpts.group;
+
+  dirSel.addEventListener("change", (e) => {
+    mermaidOpts.direction = e.target.value;
+    writeFiltersToUrl();
+    rerenderFromCache();
+  });
+  hideIso.addEventListener("change", (e) => {
+    mermaidOpts.hideIsolated = e.target.checked;
+    writeFiltersToUrl();
+    rerenderFromCache();
+  });
+  groupSel.addEventListener("change", (e) => {
+    mermaidOpts.group = e.target.value;
+    writeFiltersToUrl();
+    rerenderFromCache();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.getElementById("mermaid-wrap").classList.contains("expanded")) {
+      toggleExpand(false);
+    }
+  });
+}
+
+function renderMermaid(state, filteredIds) {
+  const wrap = document.getElementById("mermaid-wrap");
+  const status = document.getElementById("mermaid-status");
+  if (!window.mermaid || window.__mermaidFailed) {
+    status.textContent = "mermaid.js not available (offline / CDN blocked) — tree view above still works";
+    wrap.innerHTML = "";
+    return;
+  }
+  ensureMermaidInit();
+
+  let nodes = [...filteredIds].map(id => state.tasks[id]);
+
+  // Hide isolated: drop nodes with no parent in set, no children in set,
+  // and no relatedFiles pointing to another node in set.
+  if (mermaidOpts.hideIsolated && nodes.length) {
+    const inSet = filteredIds;
+    const dirToId = new Map();
+    nodes.forEach(t => dirToId.set(t.dir, t.id));
+    const hasRelatedEdge = (t) => (t.related_files || []).some(rf => {
+      const tail = String(rf).split("/").pop();
+      // any related ref maps to a different visible task?
+      for (const oid of inSet) {
+        if (oid === t.id) continue;
+        const od = state.tasks[oid].dir;
+        if (od === tail || od.endsWith("/" + tail)) return true;
+      }
+      return false;
+    });
+    const isLinked = (t) => {
+      if (t.parent && inSet.has(t.parent)) return true;
+      if ((t.children || []).some(c => inSet.has(c))) return true;
+      if (hasRelatedEdge(t)) return true;
+      return false;
+    };
+    nodes = nodes.filter(isLinked);
+  }
+
+  if (!nodes.length) {
+    status.textContent = mermaidOpts.hideIsolated
+      ? `all ${filteredIds.size} match filter but none have edges — uncheck "hide isolated" to see them`
+      : "";
+    wrap.innerHTML = `<div class="empty">${mermaidOpts.hideIsolated
+      ? "all matching tasks are isolated; uncheck \"hide isolated\""
+      : "no tasks match filters"}</div>`;
+    return;
+  }
+
+  // Map task id → numeric index (mermaid node IDs must be alphanumeric).
+  const idxOf = new Map();
+  nodes.forEach((t, i) => idxOf.set(t.id, i));
+
+  const now = window._now || Date.now();
+  const lines = [`graph ${mermaidOpts.direction}`];
+  lines.push("classDef planning fill:#1f2630,stroke:#6e7681,color:#e6edf3");
+  lines.push("classDef in_progress fill:#0d2d52,stroke:#58a6ff,color:#e6edf3");
+  lines.push("classDef blocked fill:#3d0d0d,stroke:#f85149,color:#e6edf3");
+  lines.push("classDef done fill:#0d3d1f,stroke:#3fb950,color:#e6edf3");
+  lines.push("classDef completed fill:#0d3d1f,stroke:#3fb950,color:#e6edf3");
+  lines.push("classDef stagnant stroke:#d29922,stroke-width:3px");
+  lines.push("classDef current stroke:#58a6ff,stroke-width:3px");
+
+  const groupKeyFor = (t) => {
+    switch (mermaidOpts.group) {
+      case "status":    return t.status || "(unknown)";
+      case "priority":  return t.priority || "(none)";
+      case "assignee":  return t.assignee || "(unassigned)";
+      case "dev_type":  return t.dev_type || "(none)";
+      case "archive":   return t.is_archived ? "archived" : "active";
+      default: return null;  // "none" → flat
+    }
+  };
+  const GROUP_ORDER = {
+    status:   ["in_progress","blocked","planning","completed","done"],
+    priority: ["P0","P1","P2","P3"],
+    archive:  ["active","archived"],
+  };
+
+  const buildNodeLine = (t, i) => {
+    let label = t.dir.replace(/["\[\](){}|`]/g, "");
+    label = wrapLabel(label, 22);
+    const isCur = (state.current_task === t.id);
+    const star = isCur ? "★ " : "";
+    return `    T${i}["${star}${label}"]:::${t.status || "planning"}`;
+  };
+
+  if (mermaidOpts.group === "none") {
+    nodes.forEach((t, i) => {
+      lines.push("  " + buildNodeLine(t, i).trimStart());
+      if (isStagnant(t, now)) lines.push(`  class T${i} stagnant`);
+      if (state.current_task === t.id) lines.push(`  class T${i} current`);
+    });
+  } else {
+    // Group nodes; emit each group as a subgraph block. Mermaid lays subgraphs
+    // out as opaque "super-nodes" in the parent flow, dramatically reducing
+    // sibling-row width.
+    const groups = new Map();
+    nodes.forEach((t, i) => {
+      const k = groupKeyFor(t);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(i);
+    });
+    const preferred = GROUP_ORDER[mermaidOpts.group] || [];
+    const sortedKeys = [
+      ...preferred.filter(k => groups.has(k)),
+      ...[...groups.keys()].filter(k => !preferred.includes(k)).sort(),
+    ];
+    sortedKeys.forEach((k, gi) => {
+      const safeId = `G${gi}`;
+      // subgraph syntax: `subgraph id [label]`; label needs quoting if it has spaces
+      const labelText = `${k} (${groups.get(k).length})`;
+      lines.push(`  subgraph ${safeId} ["${labelText}"]`);
+      groups.get(k).forEach(i => {
+        lines.push(buildNodeLine(nodes[i], i));
+        if (isStagnant(nodes[i], now)) lines.push(`    class T${i} stagnant`);
+        if (state.current_task === nodes[i].id) lines.push(`    class T${i} current`);
+      });
+      lines.push(`  end`);
+    });
+  }
+
+  // parent → child edges (solid). Mermaid handles cross-subgraph edges fine.
+  nodes.forEach((t, i) => {
+    if (!t.parent) return;
+    const pi = idxOf.get(t.parent);
+    if (pi != null) lines.push(`  T${pi} --> T${i}`);
+  });
+
+  // relatedFiles cross-refs (dashed). A related path that maps to a task we
+  // also show becomes a soft edge in the graph.
+  nodes.forEach((t, i) => {
+    (t.related_files || []).forEach(rf => {
+      const tail = String(rf).split("/").pop();
+      let matchId = null;
+      for (const oid of idxOf.keys()) {
+        const od = state.tasks[oid].dir;
+        if (od === tail || od.endsWith("/" + tail)) { matchId = oid; break; }
+      }
+      if (matchId == null || matchId === t.id) return;
+      const mi = idxOf.get(matchId);
+      if (mi != null && mi !== i) lines.push(`  T${i} -.-> T${mi}`);
+    });
+  });
+
+  const src = lines.join("\n");
+  const token = ++_mermaidRenderToken;
+  const renderId = "trellis-mermaid-" + token;
+
+  // mermaid v10 render returns a promise.
+  const dropped = filteredIds.size - nodes.length;
+  status.textContent = `${nodes.length} nodes · dir ${mermaidOpts.direction} · group ${mermaidOpts.group}`
+    + (dropped > 0 ? ` · ${dropped} isolated hidden` : "");
+  try {
+    const p = window.mermaid.render(renderId, src);
+    Promise.resolve(p).then((result) => {
+      if (token !== _mermaidRenderToken) return;  // stale
+      // Clean up previous pan/zoom listeners if any
+      const oldSvg = wrap.querySelector("svg");
+      if (oldSvg && typeof oldSvg.__panCleanup === "function") oldSvg.__panCleanup();
+      const svgStr = (result && result.svg) || result;
+      wrap.innerHTML = svgStr;
+      const svg = wrap.querySelector("svg");
+      // Attach pan / wheel-zoom on the SVG
+      attachPanZoom(svg);
+      // Attach node click handlers (mermaid's click directive is brittle with our IDs).
+      wrap.querySelectorAll("g.node").forEach(n => {
+        // Node element id looks like "flowchart-T3-7" or "T3"; extract our index.
+        const m = (n.id || "").match(/T(\d+)/);
+        if (!m) return;
+        const taskId = nodes[Number(m[1])] && nodes[Number(m[1])].id;
+        if (!taskId) return;
+        n.style.cursor = "pointer";
+        n.addEventListener("click", (e) => { e.stopPropagation(); openTask(taskId); });
+      });
+      // bindFunctions if present
+      if (result && typeof result.bindFunctions === "function") {
+        try { result.bindFunctions(wrap); } catch (e) {}
+      }
+    }).catch((e) => {
+      if (token !== _mermaidRenderToken) return;
+      status.textContent = "mermaid render failed: " + (e && e.message ? e.message : e);
+      wrap.innerHTML = `<pre style="text-align:left;color:var(--text-dim);font-size:11px">${esc(src)}</pre>`;
+    });
+  } catch (e) {
+    status.textContent = "mermaid render exception: " + (e.message || e);
+    wrap.innerHTML = "";
+  }
+}
+
+let consecutiveFailures = 0;
+async function poll() {
+  try {
+    const url = "/api/state" + (filters.archive ? "?archive=1" : "");
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const state = await r.json();
+    render(state);
+    consecutiveFailures = 0;
+    document.getElementById("conn-dot").className = "dot";
+    document.getElementById("conn-text").textContent = "live · polling every " + (POLL_MS/1000) + "s";
+  } catch (e) {
+    consecutiveFailures++;
+    document.getElementById("conn-dot").className = consecutiveFailures > 3 ? "dot bad" : "dot warn";
+    document.getElementById("conn-text").textContent = "reconnecting… (" + e.message + ")";
+  }
+}
+
+// ---- Filter event wiring ----
+function rerenderFromCache() {
+  if (_lastState) render(_lastState);
+}
+
+function bindFilters() {
+  loadFiltersFromUrl();
+  // hydrate UI from filters
+  document.getElementById("f-q").value = filters.q;
+  document.getElementById("f-stagnant").checked = filters.stagnantOnly;
+  document.getElementById("f-archive").checked = filters.archive;
+  document.getElementById("f-stale-days").value = String(filters.staleDays);
+
+  const onChange = (apply) => {
+    apply();
+    writeFiltersToUrl();
+    rerenderFromCache();
+  };
+
+  let qTimer = null;
+  document.getElementById("f-q").addEventListener("input", (e) => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => onChange(() => filters.q = e.target.value.trim()), 150);
+  });
+  document.getElementById("f-status").addEventListener("change", (e) =>
+    onChange(() => filters.status = e.target.value));
+  document.getElementById("f-pri").addEventListener("change", (e) =>
+    onChange(() => filters.pri = e.target.value));
+  document.getElementById("f-assignee").addEventListener("change", (e) =>
+    onChange(() => filters.assignee = e.target.value));
+  document.getElementById("f-stagnant").addEventListener("change", (e) =>
+    onChange(() => filters.stagnantOnly = e.target.checked));
+  document.getElementById("f-stale-days").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value, 10);
+    onChange(() => { if (!isNaN(v) && v > 0) filters.staleDays = v; });
+  });
+  // Archive toggle: not just re-render — must re-fetch from server to include archived rows
+  document.getElementById("f-archive").addEventListener("change", (e) => {
+    filters.archive = e.target.checked;
+    writeFiltersToUrl();
+    poll();
+  });
+  document.getElementById("f-reset").addEventListener("click", () => {
+    filters.q = ""; filters.status = ""; filters.pri = ""; filters.assignee = "";
+    filters.stagnantOnly = false; filters.staleDays = 3;
+    document.getElementById("f-q").value = "";
+    document.getElementById("f-status").value = "";
+    document.getElementById("f-pri").value = "";
+    document.getElementById("f-assignee").value = "";
+    document.getElementById("f-stagnant").checked = false;
+    document.getElementById("f-stale-days").value = "3";
+    writeFiltersToUrl();
+    rerenderFromCache();
+  });
+}
+
+bindFilters();
+bindMermaidToolbar();
+poll();
+setInterval(poll, POLL_MS);
+
+// ============================================================================
+// Detail modal
+// ============================================================================
+
+const backdrop = document.getElementById("modal-backdrop");
+const mTitle = document.getElementById("m-title");
+const mDir = document.getElementById("m-dir");
+const mBody = document.getElementById("m-body");
+document.getElementById("m-close").addEventListener("click", closeModal);
+backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && backdrop.classList.contains("open")) closeModal(); });
+
+// Event delegation: any click on a [data-task-id] opens the detail.
+document.body.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-task-id]");
+  if (!el) return;
+  // For tree nodes, only the title row should trigger (so clicks on children
+  // descend to their own data-task-id, not bubble up to the parent).
+  if (el.classList.contains("tnode")) {
+    const titleEl = el.querySelector(":scope > .title");
+    if (!titleEl || !titleEl.contains(e.target)) return;
+  }
+  e.stopPropagation();
+  openTask(el.dataset.taskId);
+});
+
+function openTask(taskId) {
+  if (location.hash !== "#task=" + taskId) {
+    history.pushState(null, "", "#task=" + encodeURIComponent(taskId));
+  }
+  loadAndRenderTask(taskId);
+}
+
+function closeModal() {
+  backdrop.classList.remove("open");
+  if (location.hash.startsWith("#task=")) {
+    history.pushState(null, "", location.pathname + location.search);
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  const m = location.hash.match(/^#task=(.+)$/);
+  if (m) loadAndRenderTask(decodeURIComponent(m[1]));
+  else backdrop.classList.remove("open");
+});
+
+let _detailRequestToken = 0;
+async function loadAndRenderTask(taskId) {
+  backdrop.classList.add("open");
+  mTitle.textContent = "Loading…";
+  mDir.textContent = taskId;
+  mBody.innerHTML = `<div class="empty">fetching…</div>`;
+  const token = ++_detailRequestToken;
+  try {
+    const r = await fetch("/api/task/" + encodeURIComponent(taskId), { cache: "no-store" });
+    // Race-guard: a later click superseded us — drop this response so the
+    // user's most recent selection isn't clobbered by a slower earlier fetch.
+    if (token !== _detailRequestToken) return;
+    if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).trim());
+    const detail = await r.json();
+    if (token !== _detailRequestToken) return;
+    renderDetail(detail);
+  } catch (e) {
+    if (token !== _detailRequestToken) return;
+    mBody.innerHTML = `<div class="empty">failed: ${esc(e.message)}</div>`;
+  }
+}
+
+function fmtLocalSec(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function renderMarkdown(md) {
+  if (md == null) return `<div class="empty">(no content)</div>`;
+  if (window.marked && !window.__markedFailed) {
+    try {
+      window.marked.setOptions({ breaks: false, gfm: true });
+      return `<div class="md">${window.marked.parse(md)}</div>`;
+    } catch (e) { /* fall through */ }
+  }
+  return `<pre class="md" style="white-space:pre-wrap;">${esc(md)}</pre>`;
+}
+
+function renderDetail(detail) {
+  window._now = Date.now();
+  const t = detail.task;
+  const tj = detail.task_json_raw || {};
+  const idx = detail.tasks_index || {};
+
+  mTitle.innerHTML = `${esc(t.title)} <span class="badge ${esc(t.status)}" style="margin-left:6px">${esc(t.status)}</span>`;
+  mDir.textContent = t.dir;
+
+  const linkPill = (refId, extraClass = "") => {
+    const known = idx[refId];
+    const label = known ? known.dir : refId;
+    return `<span class="pill ${extraClass}" data-task-id="${esc(refId)}">${esc(label)}</span>`;
+  };
+
+  // Events (newest first)
+  const events = (detail.progress_events || []).slice().reverse();
+  const latest = events[0];
+
+  // ---- HERO STRIP: latest progress + quick chips ----
+  const heroBits = [];
+  if (latest) {
+    const lb = [];
+    if (latest.phase) lb.push(`<code>${esc(latest.phase)}</code>`);
+    if (latest.step) lb.push(esc(latest.step));
+    if (typeof latest.pct === "number") lb.push(`<strong>${Math.round(latest.pct)}%</strong>`);
+    if (latest.status) lb.push(`<span class="badge ${esc(latest.status)}">${esc(latest.status)}</span>`);
+    heroBits.push(`<div class="now">📍 ${lb.join(" · ")}</div>`);
+    heroBits.push(`<div class="when">${fmtLocalSec(latest.ts)} · ${humanAge(latest.ts, window._now)} ago${latest.source ? " · via " + esc(latest.source) : ""}</div>`);
+  } else {
+    heroBits.push(`<div class="now" style="color:var(--text-dim)">no progress events yet</div>`);
+    heroBits.push(`<div class="when">emit one: <code>python3 .trellis/scripts/progress.py emit ${esc(t.id)} --step "..."</code></div>`);
+  }
+  // Quick chips: the few facts you want at a glance
+  const chips = [];
+  if (t.priority) chips.push(`<span class="chip"><strong>${esc(t.priority)}</strong></span>`);
+  if (t.assignee) chips.push(`<span class="chip">@${esc(t.assignee)}</span>`);
+  if (t.branch) chips.push(`<span class="chip"><strong>branch</strong> ${esc(t.branch)}</span>`);
+  else if (t.base_branch) chips.push(`<span class="chip"><strong>base</strong> ${esc(t.base_branch)}</span>`);
+  const total = t.current_phase + (t.next_action || []).length;
+  chips.push(`<span class="chip"><strong>phase</strong> ${t.current_phase}/${total}</span>`);
+  if (t.parent) {
+    const pinfo = idx[t.parent];
+    const plabel = pinfo ? pinfo.dir : t.parent;
+    chips.push(`<span class="chip clickable" data-task-id="${esc(t.parent)}"><strong>parent</strong> ${esc(plabel)}</span>`);
+  }
+  if ((t.children || []).length) {
+    chips.push(`<span class="chip"><strong>${t.children.length} children</strong></span>`);
+  }
+  heroBits.push(`<div class="chips">${chips.join("")}</div>`);
+
+  // ---- ACCORDION BLOCKS ----
+  // Progress events (full history, second precision, local TZ)
+  const eventsHtml = events.length
+    ? events.map((ev, i) => {
+        const bits = [];
+        if (ev.phase) bits.push(`<code>${esc(ev.phase)}</code>`);
+        if (ev.step) bits.push(esc(ev.step));
+        if (typeof ev.pct === "number") bits.push(Math.round(ev.pct) + "%");
+        if (ev.status) bits.push(`<span class="badge ${esc(ev.status)}">${esc(ev.status)}</span>`);
+        if (ev.source) bits.push(`<span style="color:var(--text-dim)">via ${esc(ev.source)}</span>`);
+        const note = ev.note ? `<div style="color:var(--text-dim);margin-top:3px">${esc(ev.note)}</div>` : "";
+        const cls = i === 0 ? "ev2 latest" : "ev2";
+        return `<div class="${cls}">
+          <span class="ts">${esc(fmtLocalSec(ev.ts))}</span>
+          <div>${bits.join(" · ")}${note}</div>
+        </div>`;
+      }).join("")
+    : `<div class="empty">no progress events</div>`;
+
+  // Full metadata KV (now in accordion, NOT shown by default)
+  const kv = [];
+  kv.push(["id", `<code>${esc(t.id)}</code>`]);
+  kv.push(["dir", `<code>${esc(t.dir)}</code>`]);
+  if (t.priority) kv.push(["priority", esc(t.priority)]);
+  if (t.assignee) kv.push(["assignee", "@" + esc(t.assignee)]);
+  if (t.creator) kv.push(["creator", "@" + esc(t.creator)]);
+  if (t.branch) kv.push(["branch", `<code>${esc(t.branch)}</code>`]);
+  if (t.base_branch) kv.push(["base branch", `<code>${esc(t.base_branch)}</code>`]);
+  if (t.created_at) kv.push(["created", `<code>${esc(fmtLocalSec(t.created_at) || t.created_at)}</code>`]);
+  if (t.completed_at) kv.push(["completed", `<code>${esc(fmtLocalSec(t.completed_at) || t.completed_at)}</code>`]);
+  if (t.commit) kv.push(["commit", `<code>${esc(t.commit)}</code>`]);
+  if (t.pr_url) kv.push(["PR", `<a href="${esc(t.pr_url)}" target="_blank">${esc(t.pr_url)}</a>`]);
+  if (t.dev_type) kv.push(["dev type", esc(t.dev_type)]);
+  if (t.parent) kv.push(["parent", linkPill(t.parent)]);
+  if ((t.children || []).length) kv.push(["children", t.children.map(c => linkPill(c)).join("")]);
+  if ((t.subtasks || []).length && JSON.stringify(t.subtasks) !== JSON.stringify(t.children)) {
+    kv.push(["subtasks", t.subtasks.map(c => linkPill(c)).join("")]);
+  }
+  if ((t.related_files || []).length) {
+    kv.push(["related", t.related_files.map(rf => {
+      const tail = String(rf).split("/").pop();
+      const matchId = Object.keys(idx).find(id => idx[id].dir === tail || idx[id].dir.endsWith("/" + tail));
+      return matchId ? linkPill(matchId) : `<code>${esc(rf)}</code>`;
+    }).join(" ")]);
+  }
+  const naList = (t.next_action || []).map(a => `<code>${esc(a.action)}</code>`).join(" → ") || "<em>(none)</em>";
+  kv.push(["phase progress", `<code>${t.current_phase}</code> / <code>${total}</code> → ${naList}`]);
+
+  // Files list
+  const filesHtml = (detail.files || []).map(f => {
+    const sz = f.is_dir ? "&lt;dir&gt;" : (f.size != null ? `${f.size} B` : "");
+    return `<div class="f"><span>${f.is_dir ? "📁" : "📄"} ${esc(f.name)}</span><span class="sz">${sz}</span></div>`;
+  }).join("") || `<div class="empty">(empty)</div>`;
+
+  // Compose: hero → expanded (progress + PRD) → collapsed accordion (metadata / notes / info / files / raw)
+  const html = [];
+
+  html.push(`<div class="hero ${latest ? "has-prog" : ""}">${heroBits.join("")}</div>`);
+
+  // Expanded by default
+  html.push(`
+    <details class="acc" open>
+      <summary>Progress events <span class="count">— ${events.length} total · newest first · local time</span></summary>
+      <div class="acc-body"><div class="events-list">${eventsHtml}</div></div>
+    </details>`);
+
+  html.push(`
+    <details class="acc" open>
+      <summary>PRD <span class="count">— prd.md (${(detail.prd_md || "").length} chars)</span></summary>
+      <div class="acc-body">${renderMarkdown(detail.prd_md)}</div>
+    </details>`);
+
+  // Collapsed by default
+  html.push(`
+    <details class="acc">
+      <summary>Metadata <span class="count">— full task.json fields</span></summary>
+      <div class="acc-body">
+        <dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
+      </div>
+    </details>`);
+
+  if (t.notes) {
+    html.push(`
+      <details class="acc">
+        <summary>Notes</summary>
+        <div class="acc-body md"><p>${esc(t.notes)}</p></div>
+      </details>`);
+  }
+
+  if (detail.info_md) {
+    html.push(`
+      <details class="acc">
+        <summary>info.md <span class="count">— ${detail.info_md.length} chars</span></summary>
+        <div class="acc-body">${renderMarkdown(detail.info_md)}</div>
+      </details>`);
+  }
+
+  html.push(`
+    <details class="acc">
+      <summary>Files in task dir <span class="count">— ${(detail.files || []).length} entries</span></summary>
+      <div class="acc-body"><div class="files-list">${filesHtml}</div></div>
+    </details>`);
+
+  html.push(`
+    <details class="acc">
+      <summary>Raw task.json</summary>
+      <div class="acc-body"><pre>${esc(JSON.stringify(tj, null, 2))}</pre></div>
+    </details>`);
+
+  mBody.innerHTML = html.join("\n");
+  mBody.scrollTop = 0;
+}
+
+// Open on initial load if hash present
+(function() {
+  const m = location.hash.match(/^#task=(.+)$/);
+  if (m) loadAndRenderTask(decodeURIComponent(m[1]));
+})();
+</script>
+</body>
+</html>
