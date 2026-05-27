@@ -78,5 +78,37 @@ def test_console_script_progress_help() -> None:
     assert "progress" in p.stdout.lower()
 
 
+# ---------------------------------------------------------------------------
+# PR2: reload module
+
+def test_reload_module_importable() -> None:
+    from trellis_dashboard.reload import build_version_hash, watched_files
+
+    assert callable(build_version_hash)
+    assert callable(watched_files)
+
+
+def test_build_version_hash_stable() -> None:
+    """Two consecutive calls (cached or recomputed) return the same hash for
+    an unchanged source tree."""
+    from trellis_dashboard.reload import build_version_hash
+
+    v1, n1 = build_version_hash(force=True)
+    v2, n2 = build_version_hash(force=True)
+    assert isinstance(v1, str) and len(v1) == 64  # sha256 hex
+    assert n1 > 0
+    assert (v1, n1) == (v2, n2)
+
+
+def test_watched_files_includes_html_and_py() -> None:
+    from trellis_dashboard.reload import watched_files
+
+    paths = [str(p) for p in watched_files()]
+    assert any(p.endswith("serve.py") for p in paths), "expected serve.py in watch list"
+    assert any(p.endswith("index.html") for p in paths), "expected index.html in watch list"
+    # __pycache__ files must be excluded
+    assert not any("__pycache__" in p for p in paths)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

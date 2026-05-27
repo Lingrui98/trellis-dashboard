@@ -25,7 +25,7 @@ once a wheel is published; the API and behavior are identical.
 
 ## Why `os.execv` for hot-reload (PR2)
 
-The watcher will reexec the current Python process with the same argv via
+The watcher reexecs the current Python process with the same argv via
 `os.execv` rather than spawn a managed subprocess. Reasons:
 
 - KISS: stdlib only, no `watchdog` / `uvicorn`-style supervisor
@@ -33,8 +33,28 @@ The watcher will reexec the current Python process with the same argv via
 - Editable install means new code is on disk *before* the exec happens; the
   fresh interpreter just imports the latest
 
+Alternatives considered and rejected:
+
+- **`watchdog` / inotify**: requires an extra dep and platform-specific
+  install dance; mtime polling at 1 Hz is enough for human edit cadence.
+- **uvicorn-style supervisor + worker subprocess**: doubles the process
+  count, complicates logging and signal handling; the parent's only job
+  would be `while True: spawn(child); wait(child); if changed: continue`,
+  which is exactly what `execv` does in-place.
+- **importlib.reload**: leaves dead module objects and stale handler
+  classes (`_Handler.include_archive` etc.) bound to the old code; full
+  process restart is the only fully-correct option.
+
+The argv used at exec time is snapshotted at module import (`_ORIGINAL_ARGV`)
+so even if argparse mutates `sys.argv` later, the restart preserves the
+original invocation. A 200 ms startup-quiet window skips spurious touches
+during Python's own `.pyc` writes.
+
 The browser side polls `/api/build-version` (sha256 of all bundled `.py` +
-`web/index.html`); when it changes it calls `location.reload()`.
+`web/*.html`); when it changes it calls `location.reload()`. Because the
+hash includes the HTML, an HTML-only edit reloads the browser even though
+the server itself does not need to restart for it — `_load_index_html()`
+re-reads the file on every request.
 
 ## Why discovery via cwd (not env var)
 

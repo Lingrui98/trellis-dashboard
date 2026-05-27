@@ -1128,6 +1128,32 @@ function renderMermaid(state, filteredIds) {
 }
 
 let consecutiveFailures = 0;
+
+// ---- PR2: hot-reload via /api/build-version ----
+// Captured on first successful fetch. If a later fetch returns a different
+// version we location.reload() — covers both server restarts (a .py edit
+// triggers the server-side watcher to execv itself) and HTML-only edits
+// (the hash includes web/*.html so it changes without a restart).
+let _initialBuildVersion = null;
+async function checkBuildVersion() {
+  try {
+    const r = await fetch("/api/build-version", { cache: "no-store" });
+    if (!r.ok) return;  // older server without this endpoint; ignore
+    const { version } = await r.json();
+    if (!version) return;
+    if (_initialBuildVersion == null) {
+      _initialBuildVersion = version;
+      return;
+    }
+    if (version !== _initialBuildVersion) {
+      // New build on the server side — refresh to pick up new HTML/JS.
+      location.reload();
+    }
+  } catch (e) {
+    // Server might be mid-restart; ignore until next tick.
+  }
+}
+
 async function poll() {
   try {
     const url = "/api/state" + (filters.archive ? "?archive=1" : "");
@@ -1143,6 +1169,9 @@ async function poll() {
     document.getElementById("conn-dot").className = consecutiveFailures > 3 ? "dot bad" : "dot warn";
     document.getElementById("conn-text").textContent = "reconnecting… (" + e.message + ")";
   }
+  // Cheap; fire-and-forget. Done after the state poll so the UI updates
+  // before any reload kicks in.
+  checkBuildVersion();
 }
 
 // ---- Filter event wiring ----

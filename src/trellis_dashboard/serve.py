@@ -121,6 +121,19 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/healthz":
                 self._send(HTTPStatus.OK, b"ok\n", "text/plain; charset=utf-8")
                 return
+            if path == "/api/build-version":
+                # Reported as a fingerprint of the on-disk package sources.
+                # When the watcher restarts the process the cache rebuilds; an
+                # HTML-only edit doesn't trigger a restart but the hash still
+                # shifts (re-computed below) so the browser still reloads.
+                from .reload import build_version_hash
+                # Recompute every request: HTML edits don't restart the
+                # process, but we still want them reflected so the browser
+                # picks them up via location.reload().
+                digest, count = build_version_hash(force=True)
+                payload = json.dumps({"version": digest, "files": count}).encode("utf-8")
+                self._send(HTTPStatus.OK, payload, "application/json; charset=utf-8")
+                return
             self._send(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain; charset=utf-8")
         except Exception as e:  # never bring down the server on a render error
             msg = f"internal error: {type(e).__name__}: {e}\n"
@@ -174,11 +187,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--archive", action="store_true",
                         help="include archived tasks in views")
     parser.add_argument("--watch", action="store_true",
-                        help="(PR2) auto-reload on source changes — not implemented yet")
+                        help="dev mode: auto-restart on source changes (default off)")
     args = parser.parse_args(argv)
 
     if args.watch:
-        sys.stderr.write("[serve] --watch is a no-op in this release (PR2 will wire it up)\n")
+        # Dev mode: start the file watcher *before* the HTTP server so the
+        # first request already sees a fresh build-version hash and so a
+        # change made before the server fully starts is still caught.
+        from . import reload as _reload
+        _reload.install_watcher()
 
     repo_root = _find_repo_root(Path.cwd())
     return serve(args.host, args.port, args.archive, repo_root)
