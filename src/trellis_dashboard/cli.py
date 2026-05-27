@@ -24,24 +24,67 @@ def _cmd_md(argv: list[str]) -> int:
     return snapshot.main(argv)
 
 
+def _resolve_project(value: str | None):
+    """Resolve --project, defaulting to the trellis root above cwd."""
+    from pathlib import Path
+
+    from .data import _find_repo_root
+
+    if value:
+        return Path(value).expanduser().resolve()
+    return _find_repo_root(Path.cwd())
+
+
 def _cmd_install_service(argv: list[str]) -> int:
-    sys.stderr.write(
-        "trellis-dashboard install-service: not implemented yet (PR3).\n"
-        "Until then, run `trellis-dashboard serve` manually or under tmux/screen.\n"
+    p = argparse.ArgumentParser(
+        prog="trellis-dashboard install-service",
+        description=(
+            "Install a systemd user unit (preferred) or a zsh+tmux launcher "
+            "snippet (fallback) so the dashboard auto-starts and survives "
+            "SSH logout."
+        ),
     )
-    return 0
+    p.add_argument("--project", default=None,
+                   help="trellis repo root (default: discovered from cwd)")
+    p.add_argument("--port", type=int, default=47821,
+                   help="port for the dashboard HTTP server (default: 47821)")
+    p.add_argument("--force", action="store_true",
+                   help="overwrite an existing install instead of refusing")
+    args = p.parse_args(argv)
+
+    from . import service
+    try:
+        project = _resolve_project(args.project)
+    except FileNotFoundError as e:
+        sys.stderr.write(f"install-service: {e}\n")
+        return 1
+    return service.install_service(project, args.port, args.force)
 
 
 def _cmd_uninstall_service(argv: list[str]) -> int:
-    sys.stderr.write(
-        "trellis-dashboard uninstall-service: not implemented yet (PR3).\n"
+    p = argparse.ArgumentParser(
+        prog="trellis-dashboard uninstall-service",
+        description="Remove systemd unit and/or zsh launcher snippet.",
     )
-    return 0
+    p.add_argument("--port", type=int, default=47821,
+                   help="port the service was bound to (for tmux session name)")
+    args = p.parse_args(argv)
+
+    from . import service
+    return service.uninstall_service(args.port)
 
 
 def _cmd_status(argv: list[str]) -> int:
-    sys.stderr.write("trellis-dashboard status: not implemented yet (PR3).\n")
-    return 0
+    p = argparse.ArgumentParser(
+        prog="trellis-dashboard status",
+        description="Show systemd unit / zsh snippet / port / process status.",
+    )
+    p.add_argument("--port", type=int, default=47821,
+                   help="port to probe (default: 47821)")
+    args = p.parse_args(argv)
+
+    from . import service
+    return service.service_status(args.port)
 
 
 _DISPATCH: dict[str, Callable[[list[str]], int]] = {

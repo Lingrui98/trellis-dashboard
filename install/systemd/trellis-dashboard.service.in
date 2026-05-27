@@ -1,0 +1,16 @@
+[Unit]
+Description=trellis-dashboard for ${TRELLIS_PROJECT}
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=${TRELLIS_PROJECT}
+ExecStart=${TRELLIS_DASHBOARD_BIN} serve --port ${TRELLIS_PORT} --host 127.0.0.1
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=append:${LOG_DIR}/trellis-dashboard.log
+StandardError=append:${LOG_DIR}/trellis-dashboard.log
+
+[Install]
+WantedBy=default.target
